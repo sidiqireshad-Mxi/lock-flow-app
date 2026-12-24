@@ -20,11 +20,12 @@ public class LockActivity extends FragmentActivity {
   private int wrong;
   private long blockedUntil;
   private boolean done;
+  private Runnable autoFinger;
 
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
     final SharedPreferences p = LockService.prefs(this);
-    final boolean setup = !p.contains("pin");
+    final boolean setup = !p.contains("pin") || getIntent().getBooleanExtra("change", false);
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setGravity(Gravity.CENTER);
@@ -80,9 +81,17 @@ public class LockActivity extends FragmentActivity {
       finger.setText("اثر انگشت");
       finger.setOnClickListener(v -> prompt.authenticate(info));
       box.addView(finger, -1, -2);
-      if (state == null) box.post(() -> prompt.authenticate(info));
+      if (state == null) autoFinger = () -> prompt.authenticate(info);
     }
     setContentView(box);
+  }
+
+  @Override public void onWindowFocusChanged(boolean focus) {
+    super.onWindowFocusChanged(focus);
+    if (focus && autoFinger != null) {
+      getWindow().getDecorView().postDelayed(autoFinger, 150);
+      autoFinger = null;
+    }
   }
 
   private static String hash(String s) {

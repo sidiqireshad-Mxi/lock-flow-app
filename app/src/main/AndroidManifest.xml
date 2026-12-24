@@ -14,7 +14,7 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
-    <activity android:name=".LockActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""/>
+    <activity android:name=".LockActivity" android:theme="@style/Lock" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""/>
     <service android:name=".LockService" android:exported="false"
         android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
       <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>

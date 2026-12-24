@@ -26,6 +26,10 @@ public class MainActivity extends Activity {
     hint.setText("برنامه‌هایی را که می‌خواهید قفل شوند انتخاب کنید. نسخه " + BuildConfig.VERSION_NAME);
     final ListView list = new ListView(this);
     box.addView(enable);
+    Button change = new Button(this);
+    change.setText("تغییر رمز");
+    change.setOnClickListener(v -> startActivity(new Intent(this, LockActivity.class).putExtra("change", true)));
+    box.addView(change);
     box.addView(hint);
     box.addView(list, -1, -1);
     setContentView(box);

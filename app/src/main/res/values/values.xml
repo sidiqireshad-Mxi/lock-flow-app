@@ -5,4 +5,8 @@
     <item name="colorAccent">#14B8A6</item>
     <item name="android:statusBarColor">#0F1B33</item>
   </style>
+  <style name="Lock" parent="App">
+    <item name="android:windowBackground">@color/navy</item>
+  </style>
+  <color name="navy">#0F1B33</color>
 </resources>
