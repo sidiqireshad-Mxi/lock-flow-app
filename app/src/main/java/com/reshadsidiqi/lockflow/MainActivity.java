@@ -30,6 +30,9 @@ public class MainActivity extends Activity {
     change.setText("تغییر رمز");
     change.setOnClickListener(v -> startActivity(new Intent(this, LockActivity.class).putExtra("change", true)));
     box.addView(change);
+    Button auto = new Button(this);
+    auto.setText("اتوماسیون");
+    box.addView(auto);
     box.addView(hint);
     box.addView(list, -1, -1);
     setContentView(box);
@@ -40,6 +43,7 @@ public class MainActivity extends Activity {
       String pkg = r.activityInfo.packageName;
       if (!pkg.equals(getPackageName())) apps.put(r.loadLabel(getPackageManager()) + "\n" + pkg, pkg);
     }
+    auto.setOnClickListener(v -> Automation.show(this, apps));
     final List<String> packages = new ArrayList<>(apps.values());
     list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
     list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_multiple_choice, new ArrayList<>(apps.keySet())));

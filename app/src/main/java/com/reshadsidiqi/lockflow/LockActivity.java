@@ -88,6 +88,7 @@ public class LockActivity extends FragmentActivity {
 
   @Override public void onWindowFocusChanged(boolean focus) {
     super.onWindowFocusChanged(focus);
+    if (focus) LockService.hideCover();
     if (focus && autoFinger != null) {
       getWindow().getDecorView().postDelayed(autoFinger, 150);
       autoFinger = null;
