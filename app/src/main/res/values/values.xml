@@ -1,0 +1,8 @@
+<resources>
+  <string name="service_desc">برای تشخیص باز شدن برنامه‌های قفل‌شده. محتوای صفحه خوانده نمی‌شود.</string>
+  <style name="App" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <item name="colorPrimary">#0F1B33</item>
+    <item name="colorAccent">#14B8A6</item>
+    <item name="android:statusBarColor">#0F1B33</item>
+  </style>
+</resources>

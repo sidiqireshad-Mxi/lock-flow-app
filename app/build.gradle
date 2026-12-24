@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
+android {
+  namespace 'com.reshadsidiqi.lockflow'
+  compileSdk 34
+  defaultConfig {
+    applicationId 'com.reshadsidiqi.lockflow'
+    minSdk 24
+    targetSdk 34
+    versionCode run
+    versionName "1.0.${run}"
+  }
+  signingConfigs { release {
+    storeFile file('release.p12')
+    storeType 'pkcs12'
+    storePassword System.getenv('KEYSTORE_PASSWORD')
+    keyAlias 'lockflow'
+    keyPassword System.getenv('KEYSTORE_PASSWORD')
+  } }
+  buildTypes { release { signingConfig signingConfigs.release } }
+  buildFeatures { buildConfig true }
+  lint { checkReleaseBuilds false }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+  implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+  implementation 'androidx.appcompat:appcompat:1.6.1'
+  implementation 'androidx.biometric:biometric:1.1.0'
+}
