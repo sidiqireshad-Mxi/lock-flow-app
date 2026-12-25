@@ -1,0 +1,129 @@
+package com.reshadsidiqi.lockflow
+
+import android.accessibilityservice.AccessibilityService
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.graphics.PixelFormat
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.concurrent.thread
+
+class LockService : AccessibilityService() {
+    private var last: String? = null
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> { unlocked = null; last = null }
+                Intent.ACTION_POWER_CONNECTED -> Automation.run(c, "plug", "")
+                Intent.ACTION_POWER_DISCONNECTED -> Automation.run(c, "unplug", "")
+                Intent.ACTION_BATTERY_LOW -> Automation.run(c, "low", "")
+                Intent.ACTION_TIME_TICK -> Automation.run(c, "time", SimpleDateFormat("HH:mm", Locale.US).format(Date()))
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        val filter = IntentFilter()
+        listOf(Intent.ACTION_SCREEN_OFF, Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED,
+            Intent.ACTION_BATTERY_LOW, Intent.ACTION_TIME_TICK).forEach { filter.addAction(it) }
+        registerReceiver(receiver, filter)
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        try { unregisterReceiver(receiver) } catch (ignored: Exception) { }
+        return false
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val p = event?.packageName?.toString() ?: return
+        val keyboard = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        if (p == packageName || p == "com.android.systemui" || p == "android" || keyboard?.startsWith("$p/") == true) return
+        if (System.currentTimeMillis() - prefs(this).getLong("checked", 0) > 43200000L) checkUpdate(this)
+        if (p != last) { last = p; Automation.run(this, "app", p) }
+        if (p == unlocked) return
+        unlocked = null
+        if (prefs(this).getStringSet("apps", emptySet())?.contains(p) == true) {
+            showCover()
+            startActivity(Intent(this, LockActivity::class.java).putExtra("pkg", p).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        }
+    }
+
+    override fun onInterrupt() { }
+
+    /** Hides the locked app at once, while the lock screen is still starting. */
+    private fun showCover() {
+        if (cover != null) return
+        val manager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val view = View(this)
+        view.setBackgroundColor(0xFF0F1B33.toInt())
+        manager.addView(view, WindowManager.LayoutParams(-1, -1,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.OPAQUE))
+        coverManager = manager
+        cover = view
+        Handler(Looper.getMainLooper()).postDelayed({ hideCover() }, 1500)
+    }
+
+    companion object {
+        var unlocked: String? = null
+        private var cover: View? = null
+        private var coverManager: WindowManager? = null
+
+        fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("lockflow", Context.MODE_PRIVATE)
+
+        fun hideCover() {
+            val view = cover ?: return
+            try { coverManager?.removeView(view) } catch (ignored: Exception) { }
+            cover = null
+        }
+
+        fun checkUpdate(context: Context) {
+            val c = context.applicationContext
+            prefs(c).edit().putLong("checked", System.currentTimeMillis()).apply()
+            thread {
+                try {
+                    val h = URL("https://api.github.com/repos/sidiqireshad-Mxi/lock-flow-app/releases/latest")
+                        .openConnection() as HttpURLConnection
+                    h.connectTimeout = 10000
+                    h.readTimeout = 10000
+                    val o = JSONObject(h.inputStream.bufferedReader().use { it.readText() })
+                    if (o.getString("tag_name").substring(1).toInt() > BuildConfig.VERSION_CODE) {
+                        val n = c.getSystemService(NotificationManager::class.java)
+                        val b = if (Build.VERSION.SDK_INT >= 26) {
+                            n.createNotificationChannel(NotificationChannel("update", "آپدیت", NotificationManager.IMPORTANCE_DEFAULT))
+                            Notification.Builder(c, "update")
+                        } else Notification.Builder(c)
+                        val open = Intent(Intent.ACTION_VIEW, Uri.parse(o.getString("html_url")))
+                        n.notify(1, b.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                            .setContentTitle("نسخه جدید Lock Flow آماده است")
+                            .setContentText("برای دانلود لمس کنید")
+                            .setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE))
+                            .setAutoCancel(true).build())
+                    }
+                } catch (ignored: Exception) { }
+            }
+        }
+    }
+}
