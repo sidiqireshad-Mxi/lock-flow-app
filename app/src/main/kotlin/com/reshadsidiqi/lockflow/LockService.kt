@@ -17,6 +17,7 @@ import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.graphics.PixelFormat
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -24,7 +25,6 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -34,12 +34,25 @@ import kotlin.concurrent.thread
 
 class LockService : AccessibilityService() {
     private var last: String? = null
+    private var level = -1
+    private val timer = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            checkUpdate(this@LockService)
+            timer.postDelayed(this, 900000L)
+        }
+    }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
                 Intent.ACTION_SCREEN_OFF -> { unlocked = null; last = null; Automation.run(this@LockService, "screenOff", "") }
-                Intent.ACTION_SCREEN_ON -> Automation.run(this@LockService, "screenOn", "")
+                Intent.ACTION_SCREEN_ON -> { checkUpdate(this@LockService); Automation.run(this@LockService, "screenOn", "") }
+                Intent.ACTION_BATTERY_CHANGED -> {
+                    val now = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                    if (level >= 0 && now != level) Automation.run(this@LockService, "level", now.toString())
+                    level = now
+                }
                 Intent.ACTION_USER_PRESENT -> Automation.run(this@LockService, "present", "")
                 Intent.ACTION_HEADSET_PLUG -> if (!isInitialStickyBroadcast)
                     Automation.run(this@LockService, if (i.getIntExtra("state", 0) == 1) "headOn" else "headOff", "")
@@ -65,14 +78,16 @@ class LockService : AccessibilityService() {
         val filter = IntentFilter()
         listOf(Intent.ACTION_SCREEN_OFF, Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED,
             Intent.ACTION_BATTERY_LOW, Intent.ACTION_TIME_TICK,
-            Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT, Intent.ACTION_HEADSET_PLUG,
+            Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT, Intent.ACTION_HEADSET_PLUG, Intent.ACTION_BATTERY_CHANGED,
             BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED).forEach { filter.addAction(it) }
         registerReceiver(receiver, filter)
+        timer.post(tick)
         getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
             NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifi)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        timer.removeCallbacks(tick)
         try { unregisterReceiver(receiver) } catch (ignored: Exception) { }
         try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifi) } catch (ignored: Exception) { }
         return false
@@ -82,8 +97,11 @@ class LockService : AccessibilityService() {
         val p = event?.packageName?.toString() ?: return
         val keyboard = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         if (p == packageName || p == "com.android.systemui" || p == "android" || keyboard?.startsWith("$p/") == true) return
-        if (System.currentTimeMillis() - prefs(this).getLong("checked", 0) > 43200000L) checkUpdate(this)
-        if (p != last) { last = p; Automation.run(this, "app", p) }
+        if (p != last) {
+            last?.let { Automation.run(this, "appClose", it) }
+            last = p
+            Automation.run(this, "app", p)
+        }
         if (p == unlocked) return
         unlocked = null
         if (prefs(this).getStringSet("apps", emptySet())?.contains(p) == true && Schedule.active(this)) {
@@ -123,30 +141,42 @@ class LockService : AccessibilityService() {
             cover = null
         }
 
-        fun checkUpdate(context: Context) {
+        /** Reads the redirect of releases/latest, which avoids the GitHub API's hourly limit. */
+        fun checkUpdate(context: Context, force: Boolean = false, result: ((String) -> Unit)? = null) {
             val c = context.applicationContext
-            prefs(c).edit().putLong("checked", System.currentTimeMillis()).apply()
+            val p = prefs(c)
+            if (!force && System.currentTimeMillis() - p.getLong("checked", 0) < 600000L) return
+            p.edit().putLong("checked", System.currentTimeMillis()).apply()
             thread {
+                var message = "بررسی ناموفق بود؛ اینترنت را بررسی کنید"
                 try {
-                    val h = URL("https://api.github.com/repos/sidiqireshad-Mxi/lock-flow-app/releases/latest")
+                    val h = URL("https://github.com/sidiqireshad-Mxi/lock-flow-app/releases/latest")
                         .openConnection() as HttpURLConnection
+                    h.instanceFollowRedirects = false
                     h.connectTimeout = 10000
                     h.readTimeout = 10000
-                    val o = JSONObject(h.inputStream.bufferedReader().use { it.readText() })
-                    if (o.getString("tag_name").substring(1).toInt() > BuildConfig.VERSION_CODE) {
-                        val n = c.getSystemService(NotificationManager::class.java)
-                        val b = if (Build.VERSION.SDK_INT >= 26) {
-                            n.createNotificationChannel(NotificationChannel("update", "آپدیت", NotificationManager.IMPORTANCE_DEFAULT))
-                            Notification.Builder(c, "update")
-                        } else Notification.Builder(c)
-                        val open = Intent(Intent.ACTION_VIEW, Uri.parse(o.getString("html_url")))
-                        n.notify(1, b.setSmallIcon(android.R.drawable.stat_sys_download_done)
-                            .setContentTitle("نسخه جدید Lock Flow آماده است")
-                            .setContentText("برای دانلود لمس کنید")
-                            .setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE))
-                            .setAutoCancel(true).build())
+                    val page = h.getHeaderField("Location")
+                    val latest = page.substringAfterLast("/v").toInt()
+                    message = "برنامه به‌روز است"
+                    if (latest > BuildConfig.VERSION_CODE) {
+                        message = "نسخه 1.0.$latest آماده است؛ اعلان را لمس کنید"
+                        if (force || latest != p.getInt("notified", 0)) {
+                            val n = c.getSystemService(NotificationManager::class.java)
+                            val b = if (Build.VERSION.SDK_INT >= 26) {
+                                n.createNotificationChannel(NotificationChannel("update2", "آپدیت", NotificationManager.IMPORTANCE_HIGH))
+                                Notification.Builder(c, "update2")
+                            } else Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH)
+                            val open = Intent(Intent.ACTION_VIEW, Uri.parse(page))
+                            n.notify(1, b.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                                .setContentTitle("نسخه جدید Lock Flow آماده است")
+                                .setContentText("برای دانلود لمس کنید")
+                                .setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE))
+                                .setAutoCancel(true).build())
+                            p.edit().putInt("notified", latest).apply()
+                        }
                     }
                 } catch (ignored: Exception) { }
+                if (result != null) Handler(Looper.getMainLooper()).post { result(message) }
             }
         }
     }

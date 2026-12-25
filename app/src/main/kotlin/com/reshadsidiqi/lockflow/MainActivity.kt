@@ -71,6 +71,11 @@ class MainActivity : Activity() {
                 requestPermissions(arrayOf("android.permission.CAMERA"), 3)
             else Intruder.show(this)
         }
+        button("بررسی آپدیت", true) {
+            if (!getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled())
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra("android.provider.extra.APP_PACKAGE", packageName))
+            else LockService.checkUpdate(this, true) { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }
+        }
         val info = TextView(this)
         info.text = "برنامه‌هایی را که می‌خواهید قفل شوند انتخاب کنید. نسخه ${BuildConfig.VERSION_NAME}"
         val list = ListView(this)
