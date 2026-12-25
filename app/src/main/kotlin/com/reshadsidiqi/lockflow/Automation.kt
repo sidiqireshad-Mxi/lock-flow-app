@@ -1,5 +1,6 @@
 package com.reshadsidiqi.lockflow
 
+import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -7,6 +8,9 @@ import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.view.KeyEvent
 import android.media.AudioManager
 import android.os.Build
 import androidx.appcompat.app.AlertDialog
@@ -16,10 +20,13 @@ import java.util.TreeMap
 /** Rules are stored one per line: trigger|triggerArg|action|actionArg|label */
 object Automation {
     private val TRIGGERS = arrayOf("وصل شدن شارژر", "جدا شدن شارژر", "کم شدن باتری", "ساعت مشخص", "باز شدن یک برنامه",
-        "وصل شدن وای‌فای", "قطع شدن وای‌فای", "وصل شدن بلوتوث", "قطع شدن بلوتوث")
-    private val T = arrayOf("plug", "unplug", "low", "time", "app", "wifiOn", "wifiOff", "btOn", "btOff")
-    private val ACTIONS = arrayOf("قطع صدای رسانه", "صدای رسانه تا آخر", "حالت لرزش", "نمایش اعلان", "باز کردن یک برنامه")
-    private val A = arrayOf("mute", "loud", "vibrate", "notify", "open")
+        "وصل شدن وای‌فای", "قطع شدن وای‌فای", "وصل شدن بلوتوث", "قطع شدن بلوتوث",
+        "وصل شدن هدفون سیمی", "جدا شدن هدفون سیمی", "روشن شدن صفحه", "خاموش شدن صفحه", "باز کردن قفل گوشی")
+    private val T = arrayOf("plug", "unplug", "low", "time", "app", "wifiOn", "wifiOff", "btOn", "btOff", "headOn", "headOff", "screenOn", "screenOff", "present")
+    private val ACTIONS = arrayOf("قطع صدای رسانه", "صدای رسانه تا آخر", "حالت لرزش", "نمایش اعلان", "باز کردن یک برنامه",
+        "روشن کردن چراغ‌قوه", "خاموش کردن چراغ‌قوه", "زنگ عادی", "پخش موسیقی", "توقف موسیقی", "رفتن به صفحه اصلی", "قفل کردن صفحه (اندروید ۹+)")
+    private val A = arrayOf("mute", "loud", "vibrate", "notify", "open",
+        "torchOn", "torchOff", "normal", "play", "pause", "home", "lockScreen")
 
     private fun rules(c: Context): MutableList<String> =
         (LockService.prefs(c).getString("rules", "") ?: "").split("\n").filter { it.isNotEmpty() }.toMutableList()
@@ -84,6 +91,22 @@ object Automation {
                     "vibrate" -> audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
                     "open" -> c.packageManager.getLaunchIntentForPackage(r[3])
                         ?.let { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    "torchOn", "torchOff" -> {
+                        val cameras = c.getSystemService(CameraManager::class.java)
+                        val id = cameras.cameraIdList.first {
+                            cameras.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                        }
+                        cameras.setTorchMode(id, r[2] == "torchOn")
+                    }
+                    "normal" -> audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+                    "play", "pause" -> {
+                        val key = if (r[2] == "play") KeyEvent.KEYCODE_MEDIA_PLAY else KeyEvent.KEYCODE_MEDIA_PAUSE
+                        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+                        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+                    }
+                    "home" -> (c as? LockService)?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                    "lockScreen" -> if (Build.VERSION.SDK_INT >= 28)
+                        (c as? LockService)?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
                     else -> {
                         val n = c.getSystemService(NotificationManager::class.java)
                         val b = if (Build.VERSION.SDK_INT >= 26) {

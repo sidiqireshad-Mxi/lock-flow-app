@@ -38,13 +38,17 @@ class LockService : AccessibilityService() {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_SCREEN_OFF -> { unlocked = null; last = null }
-                Intent.ACTION_POWER_CONNECTED -> Automation.run(c, "plug", "")
-                Intent.ACTION_POWER_DISCONNECTED -> Automation.run(c, "unplug", "")
-                Intent.ACTION_BATTERY_LOW -> Automation.run(c, "low", "")
-                BluetoothDevice.ACTION_ACL_CONNECTED -> Automation.run(c, "btOn", "")
-                BluetoothDevice.ACTION_ACL_DISCONNECTED -> Automation.run(c, "btOff", "")
-                Intent.ACTION_TIME_TICK -> Automation.run(c, "time", SimpleDateFormat("HH:mm", Locale.US).format(Date()))
+                Intent.ACTION_SCREEN_OFF -> { unlocked = null; last = null; Automation.run(this@LockService, "screenOff", "") }
+                Intent.ACTION_SCREEN_ON -> Automation.run(this@LockService, "screenOn", "")
+                Intent.ACTION_USER_PRESENT -> Automation.run(this@LockService, "present", "")
+                Intent.ACTION_HEADSET_PLUG -> if (!isInitialStickyBroadcast)
+                    Automation.run(this@LockService, if (i.getIntExtra("state", 0) == 1) "headOn" else "headOff", "")
+                Intent.ACTION_POWER_CONNECTED -> Automation.run(this@LockService, "plug", "")
+                Intent.ACTION_POWER_DISCONNECTED -> Automation.run(this@LockService, "unplug", "")
+                Intent.ACTION_BATTERY_LOW -> Automation.run(this@LockService, "low", "")
+                BluetoothDevice.ACTION_ACL_CONNECTED -> Automation.run(this@LockService, "btOn", "")
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> Automation.run(this@LockService, "btOff", "")
+                Intent.ACTION_TIME_TICK -> Automation.run(this@LockService, "time", SimpleDateFormat("HH:mm", Locale.US).format(Date()))
             }
         }
     }
@@ -61,6 +65,7 @@ class LockService : AccessibilityService() {
         val filter = IntentFilter()
         listOf(Intent.ACTION_SCREEN_OFF, Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED,
             Intent.ACTION_BATTERY_LOW, Intent.ACTION_TIME_TICK,
+            Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT, Intent.ACTION_HEADSET_PLUG,
             BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED).forEach { filter.addAction(it) }
         registerReceiver(receiver, filter)
         getSystemService(ConnectivityManager::class.java).registerNetworkCallback(

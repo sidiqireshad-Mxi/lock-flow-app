@@ -85,6 +85,7 @@ class LockActivity : FragmentActivity() {
             val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = success()
+                    override fun onAuthenticationFailed() = Intruder.capture(this@LockActivity)
                 })
             val info = BiometricPrompt.PromptInfo.Builder().setTitle("Lock Flow").setNegativeButtonText("انصراف").build()
             val finger = Button(this)
@@ -130,14 +131,11 @@ class LockActivity : FragmentActivity() {
         }
         if (SystemClock.elapsedRealtime() < blockedUntil) heading.text = "۳۰ ثانیه صبر کنید"
         else if (hash(p.getString("salt", "") + s) == p.getString("pin", "")) {
-            p.edit().remove("fails").apply()
             success()
         }
         else {
             heading.text = "اشتباه است، دوباره امتحان کنید"
-            val fails = p.getInt("fails", 0) + 1
-            p.edit().putInt("fails", fails).apply()
-            if (fails % 3 == 0) Intruder.capture(this)
+            Intruder.capture(this)
             if (++wrong % 5 == 0) blockedUntil = SystemClock.elapsedRealtime() + 30000
         }
     }
