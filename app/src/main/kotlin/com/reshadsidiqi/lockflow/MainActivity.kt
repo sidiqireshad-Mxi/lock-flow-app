@@ -2,6 +2,7 @@ package com.reshadsidiqi.lockflow
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.os.Build
@@ -38,12 +39,16 @@ class MainActivity : Activity() {
         box.orientation = LinearLayout.VERTICAL
         box.layoutDirection = View.LAYOUT_DIRECTION_RTL
         box.setPadding(32, 32, 32, 32)
-        fun button(label: String, action: () -> Unit) {
+        var row: LinearLayout? = null
+        fun button(label: String, full: Boolean = false, action: () -> Unit) {
             val b = Button(this)
             b.text = label
             style(b)
             b.setOnClickListener { action() }
-            box.addView(b)
+            if (full) { box.addView(b); return }
+            val current = row ?: LinearLayout(this).also { box.addView(it); row = it }
+            current.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(8, 0, 8, 0) })
+            if (current.childCount == 2) row = null
         }
 
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -54,9 +59,18 @@ class MainActivity : Activity() {
         }
         val packages = apps.values.toList()
 
-        button("فعال‌سازی سرویس قفل (دسترسی‌پذیری)") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        button("فعال‌سازی سرویس قفل (دسترسی‌پذیری)", true) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         button("تغییر رمز") { startActivity(Intent(this, LockActivity::class.java).putExtra("change", true)) }
-        button("اتوماسیون") { Automation.show(this, apps) }
+        button("اتوماسیون") {
+            if (Build.VERSION.SDK_INT >= 31) requestPermissions(arrayOf("android.permission.BLUETOOTH_CONNECT"), 2)
+            Automation.show(this, apps)
+        }
+        button("زمان‌بندی قفل") { Schedule.show(this) }
+        button("عکس مزاحم") {
+            if (checkSelfPermission("android.permission.CAMERA") != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf("android.permission.CAMERA"), 3)
+            else Intruder.show(this)
+        }
         val info = TextView(this)
         info.text = "برنامه‌هایی را که می‌خواهید قفل شوند انتخاب کنید. نسخه ${BuildConfig.VERSION_NAME}"
         val list = ListView(this)

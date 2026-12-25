@@ -5,6 +5,11 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.bluetooth.BluetoothDevice
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -37,20 +42,34 @@ class LockService : AccessibilityService() {
                 Intent.ACTION_POWER_CONNECTED -> Automation.run(c, "plug", "")
                 Intent.ACTION_POWER_DISCONNECTED -> Automation.run(c, "unplug", "")
                 Intent.ACTION_BATTERY_LOW -> Automation.run(c, "low", "")
+                BluetoothDevice.ACTION_ACL_CONNECTED -> Automation.run(c, "btOn", "")
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> Automation.run(c, "btOff", "")
                 Intent.ACTION_TIME_TICK -> Automation.run(c, "time", SimpleDateFormat("HH:mm", Locale.US).format(Date()))
             }
         }
     }
 
+    private val wifi = object : ConnectivityManager.NetworkCallback() {
+        private fun fire(trigger: String) {
+            Handler(Looper.getMainLooper()).post { Automation.run(this@LockService, trigger, "") }
+        }
+        override fun onAvailable(network: Network) = fire("wifiOn")
+        override fun onLost(network: Network) = fire("wifiOff")
+    }
+
     override fun onServiceConnected() {
         val filter = IntentFilter()
         listOf(Intent.ACTION_SCREEN_OFF, Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED,
-            Intent.ACTION_BATTERY_LOW, Intent.ACTION_TIME_TICK).forEach { filter.addAction(it) }
+            Intent.ACTION_BATTERY_LOW, Intent.ACTION_TIME_TICK,
+            BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED).forEach { filter.addAction(it) }
         registerReceiver(receiver, filter)
+        getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
+            NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifi)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         try { unregisterReceiver(receiver) } catch (ignored: Exception) { }
+        try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifi) } catch (ignored: Exception) { }
         return false
     }
 
@@ -62,7 +81,7 @@ class LockService : AccessibilityService() {
         if (p != last) { last = p; Automation.run(this, "app", p) }
         if (p == unlocked) return
         unlocked = null
-        if (prefs(this).getStringSet("apps", emptySet())?.contains(p) == true) {
+        if (prefs(this).getStringSet("apps", emptySet())?.contains(p) == true && Schedule.active(this)) {
             showCover()
             startActivity(Intent(this, LockActivity::class.java).putExtra("pkg", p).addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))

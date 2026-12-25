@@ -15,8 +15,9 @@ import java.util.TreeMap
 
 /** Rules are stored one per line: trigger|triggerArg|action|actionArg|label */
 object Automation {
-    private val TRIGGERS = arrayOf("وصل شدن شارژر", "جدا شدن شارژر", "کم شدن باتری", "ساعت مشخص", "باز شدن یک برنامه")
-    private val T = arrayOf("plug", "unplug", "low", "time", "app")
+    private val TRIGGERS = arrayOf("وصل شدن شارژر", "جدا شدن شارژر", "کم شدن باتری", "ساعت مشخص", "باز شدن یک برنامه",
+        "وصل شدن وای‌فای", "قطع شدن وای‌فای", "وصل شدن بلوتوث", "قطع شدن بلوتوث")
+    private val T = arrayOf("plug", "unplug", "low", "time", "app", "wifiOn", "wifiOff", "btOn", "btOff")
     private val ACTIONS = arrayOf("قطع صدای رسانه", "صدای رسانه تا آخر", "حالت لرزش", "نمایش اعلان", "باز کردن یک برنامه")
     private val A = arrayOf("mute", "loud", "vibrate", "notify", "open")
 

@@ -129,9 +129,15 @@ class LockActivity : FragmentActivity() {
             return
         }
         if (SystemClock.elapsedRealtime() < blockedUntil) heading.text = "۳۰ ثانیه صبر کنید"
-        else if (hash(p.getString("salt", "") + s) == p.getString("pin", "")) success()
+        else if (hash(p.getString("salt", "") + s) == p.getString("pin", "")) {
+            p.edit().remove("fails").apply()
+            success()
+        }
         else {
             heading.text = "اشتباه است، دوباره امتحان کنید"
+            val fails = p.getInt("fails", 0) + 1
+            p.edit().putInt("fails", fails).apply()
+            if (fails % 3 == 0) Intruder.capture(this)
             if (++wrong % 5 == 0) blockedUntil = SystemClock.elapsedRealtime() + 30000
         }
     }
