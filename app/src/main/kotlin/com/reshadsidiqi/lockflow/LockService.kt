@@ -82,12 +82,14 @@ class LockService : AccessibilityService() {
             BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED).forEach { filter.addAction(it) }
         registerReceiver(receiver, filter)
         timer.post(tick)
+        instance = this
         getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
             NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifi)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         timer.removeCallbacks(tick)
+        instance = null
         try { unregisterReceiver(receiver) } catch (ignored: Exception) { }
         try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifi) } catch (ignored: Exception) { }
         return false
@@ -130,6 +132,7 @@ class LockService : AccessibilityService() {
 
     companion object {
         var unlocked: String? = null
+        var instance: LockService? = null
         private var cover: View? = null
         private var coverManager: WindowManager? = null
 
